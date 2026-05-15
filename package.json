@@ -1,0 +1,24 @@
+{
+  "name": "amap-test",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@flowmap.gl/data": "^8.0.3",
+    "@flowmap.gl/layers": "^8.0.3",
+    "coordtransform": "^2.1.2",
+    "deck.gl": "^8.9.36",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.3",
+    "vue-tsc": "^2.2.0"
+  }
+}

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>高德OD双向流线图（在线数据）</title>
+  <script type="text/javascript" src="https://webapi.amap.com/maps?v=2.0&key=148b4f097d2f143892cd43acce7286ff"></script>
+  <style>
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; }
+    #container { width: 100%; height: 100%; }
+    .tooltip {
+      position: absolute;
+      background: rgba(0,0,0,0.7);
+      color: #fff;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      pointer-events: none;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+<div id="container"></div>
+
+<script>
+// 1. 初始化地图
+const map = new AMap.Map('container', {
+  zoom: 12,
+  center: [121.31, 31.19], // 上海区域
+  resizeEnable: true
+});
+
+let flowLines = [];
+
+// 计算偏移路径（避免双向线重叠）
+function getOffsetPath(path, offsetPixel = 6) {
+  if (path.length !== 2) return path;
+  const [start, end] = path;
+
+  const startPixel = map.lngLatToContainer(start);
+  const endPixel = map.lngLatToContainer(end);
+
+  const dx = endPixel.x - startPixel.x;
+  const dy = endPixel.y - startPixel.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return path;
+
+  const offsetX = (-dy * offsetPixel) / len;
+  const offsetY = (dx * offsetPixel) / len;
+
+  const newStart = map.containerToLngLat(new AMap.Pixel(startPixel.x + offsetX, startPixel.y + offsetY));
+  const newEnd = map.containerToLngLat(new AMap.Pixel(endPixel.x + offsetX, endPixel.y + offsetY));
+
+  return [newStart, newEnd];
+}
+
+// 流量转线宽
+function getLineWidth(value) {
+  const w = Math.sqrt(value) * 1.2;
+  return Math.max(1, Math.min(12, w));
+}
+
+// 绘制单条OD
+function renderOD(origin, dest, count) {
+  const path = [origin, dest];
+
+  // 正向线
+  const fPath = getOffsetPath(path, 5);
+  const forward = new AMap.Polyline({
+    path: fPath,
+    strokeColor: '#ff3333',
+    strokeWeight: getLineWidth(count),
+    strokeOpacity: 0.7,
+    zIndex: 10,
+    showDir: false
+  });
+
+  // 反向线（对称）
+  const bPath = getOffsetPath(path, -5);
+  const backward = new AMap.Polyline({
+    path: bPath,
+    strokeColor: '#3388ff',
+    strokeWeight: getLineWidth(count * 0.7),
+    strokeOpacity: 0.7,
+    zIndex: 10,
+    showDir: false
+  });
+
+  map.add(forward);
+  map.add(backward);
+  flowLines.push(forward, backward);
+
+  // 悬浮提示
+  bindTip(forward, `流出: ${count}`);
+  bindTip(backward, `流入: ${Math.round(count * 0.7)}`);
+}
+
+// 提示框
+function bindTip(line, text) {
+  let tip;
+  line.on('mousemove', e => {
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'tooltip';
+      document.body.appendChild(tip);
+    }
+    tip.style.left = e.pixel.x + 12 + 'px';
+    tip.style.top = e.pixel.y + 12 + 'px';
+    tip.textContent = text;
+    tip.style.display = 'block';
+  });
+  line.on('mouseout', () => {
+    if (tip) tip.style.display = 'none';
+  });
+}
+
+// 清空所有流线
+function clearFlows() {
+  flowLines.forEach(line => map.remove(line));
+  flowLines = [];
+}
+
+// 加载在线 JSON 并绘制
+async function loadAndRender() {
+  try {
+    // 加载你提供的在线数据
+    const flowRes = await fetch('https://ravenpeng4893.github.io/TheODview/data/flows.json');
+    const flows = await flowRes.json();
+
+    clearFlows();
+
+    flows.forEach(item => {
+      const o = item.origin.split(',').map(Number);
+      const d = item.dest.split(',').map(Number);
+      renderOD(o, d, item.count);
+    });
+  } catch (err) {
+    console.error('加载数据失败', err);
+  }
+}
+
+// 初始化
+map.on('complete', () => {
+  loadAndRender();
+  map.on('zoomend moveend', loadAndRender);
+});
+</script>
+</body>
+</html>
